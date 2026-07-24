@@ -27,14 +27,12 @@ workflow NF_NANOPLOT {
 }
 
 workflow {
-    if (!params.input) {
-        error "Missing required parameter '--input'. Please provide path to samplesheet.csv or input file."
-    }
+    ch_inputs = Channel.empty()
 
-    def input_file = file(params.input, checkIfExists: true)
-
-    if (input_file.name.endsWith('.csv')) {
-        ch_inputs = Channel.fromPath(params.input)
+    // 1. Process CSV sample sheet
+    if (params.sample_sheet) {
+        def sheet_file = file(params.sample_sheet, checkIfExists: true)
+        ch_inputs = Channel.fromPath(sheet_file)
             .splitCsv(header: true)
             .map { row ->
                 def meta = [ id: row.sample_id ]
@@ -45,15 +43,54 @@ workflow {
                 } else if (row.summary && row.summary.trim()) {
                     return [ meta, file(row.summary.trim(), checkIfExists: true), 'summary' ]
                 } else {
-                    error "Row for ${row.sample_id} in ${params.input} has no valid fastq, bam, or summary path specified."
+                    error "Row for ${row.sample_id} in ${sheet_file} has no valid fastq, bam, or summary path specified."
                 }
             }
-    } else {
-        def meta = [ id: input_file.baseName ]
-        def type = 'fastq'
-        if (input_file.name.endsWith('.bam')) type = 'bam'
-        if (input_file.name.contains('sequencing_summary')) type = 'summary'
-        ch_inputs = Channel.of([ meta, input_file, type ])
+    }
+    // 2. Direct FASTQ input
+    else if (params.fastq) {
+        def f = file(params.fastq, checkIfExists: true)
+        def sample_name = params.sample ?: f.baseName
+        ch_inputs = Channel.of([ [ id: sample_name ], f, 'fastq' ])
+    }
+    // 3. Direct BAM input
+    else if (params.bam) {
+        def f = file(params.bam, checkIfExists: true)
+        def sample_name = params.sample ?: f.baseName
+        ch_inputs = Channel.of([ [ id: sample_name ], f, 'bam' ])
+    }
+    // 4. Direct ONT sequencing_summary.txt input
+    else if (params.summary) {
+        def f = file(params.summary, checkIfExists: true)
+        def sample_name = params.sample ?: f.baseName
+        ch_inputs = Channel.of([ [ id: sample_name ], f, 'summary' ])
+    }
+    // 5. Fallback --input argument (CSV or single file)
+    else if (params.input) {
+        def f = file(params.input, checkIfExists: true)
+        if (f.name.endsWith('.csv')) {
+            ch_inputs = Channel.fromPath(f)
+                .splitCsv(header: true)
+                .map { row ->
+                    def meta = [ id: row.sample_id ]
+                    if (row.fastq && row.fastq.trim()) {
+                        return [ meta, file(row.fastq.trim(), checkIfExists: true), 'fastq' ]
+                    } else if (row.bam && row.bam.trim()) {
+                        return [ meta, file(row.bam.trim(), checkIfExists: true), 'bam' ]
+                    } else if (row.summary && row.summary.trim()) {
+                        return [ meta, file(row.summary.trim(), checkIfExists: true), 'summary' ]
+                    }
+                }
+        } else {
+            def sample_name = params.sample ?: f.baseName
+            def type = 'fastq'
+            if (f.name.endsWith('.bam')) type = 'bam'
+            if (f.name.contains('sequencing_summary')) type = 'summary'
+            ch_inputs = Channel.of([ [ id: sample_name ], f, type ])
+        }
+    }
+    else {
+        error "No input specified! Please provide one of '--fastq', '--bam', '--summary', '--sample_sheet', or '--input'."
     }
 
     // Execute Main Workflow

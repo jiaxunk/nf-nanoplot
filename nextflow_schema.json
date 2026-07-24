@@ -1,36 +1,112 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://raw.githubusercontent.com/epi2me-labs/wf-template/master/nextflow_schema.json",
-  "title": "nf-nanoplot pipeline parameters",
-  "description": "Nextflow workflow for NanoPlot long-read quality control and MultiQC reporting",
-  "type": "object",
-  "definitions": {
-    "input_output_options": {
-      "title": "Input/output options",
-      "type": "object",
-      "description": "Parameters for specifying inputs and destination outputs",
-      "default": "",
-      "properties": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "https://raw.githubusercontent.com/jiaxunk/nf-nanoplot/main/nextflow_schema.json",
+    "title": "jiaxunk/nf-nanoplot",
+    "workflow_title": "NanoPlot Long-Read QC Workflow",
+    "description": "Nextflow workflow for NanoPlot long-read quality control and MultiQC reporting.",
+    "url": "https://github.com/jiaxunk/nf-nanoplot",
+    "type": "object",
+    "definitions": {
         "input": {
-          "type": "string",
-          "format": "file-path",
-          "description": "Path to input samplesheet CSV or raw sequencing input file",
-          "mimetype": "text/csv",
-          "help_text": "Must be a path to a CSV file containing columns: sample_id, fastq, bam, summary."
+            "title": "Input Options",
+            "type": "object",
+            "fa_icon": "fas fa-arrow-right",
+            "description": "Parameters for finding and handling input data for analysis.",
+            "properties": {
+                "fastq": {
+                    "type": "string",
+                    "format": "path",
+                    "title": "FASTQ input",
+                    "description": "FASTQ file or directory containing FASTQ files to use in the analysis.",
+                    "help_text": "Path to a single FASTQ file or a directory containing FASTQ files."
+                },
+                "bam": {
+                    "type": "string",
+                    "format": "path",
+                    "title": "BAM input",
+                    "description": "BAM file or directory containing BAM files to use in the analysis.",
+                    "help_text": "Path to a single BAM file or a directory containing BAM files."
+                },
+                "summary": {
+                    "type": "string",
+                    "format": "file-path",
+                    "title": "Sequencing Summary input",
+                    "description": "Oxford Nanopore sequencing_summary.txt file to analyze.",
+                    "help_text": "Path to a sequencing_summary.txt file produced by MinKNOW or basecallers."
+                }
+            }
         },
-        "outdir": {
-          "type": "string",
-          "format": "directory-path",
-          "description": "The output directory where results will be saved.",
-          "default": "results"
+        "samples": {
+            "title": "Sample Options",
+            "type": "object",
+            "fa_icon": "fas fa-vials",
+            "description": "Parameters that relate to samples such as sample sheets and sample names.",
+            "properties": {
+                "sample_sheet": {
+                    "type": "string",
+                    "format": "file-path",
+                    "title": "Sample sheet CSV",
+                    "description": "A CSV file used to map sample names to FASTQ, BAM, or summary paths.",
+                    "help_text": "CSV file containing columns: sample_id, fastq, bam, summary."
+                },
+                "sample": {
+                    "type": "string",
+                    "title": "Sample Alias",
+                    "description": "A single sample name for singleplexed data."
+                }
+            }
+        },
+        "output": {
+            "title": "Output Options",
+            "type": "object",
+            "fa_icon": "fas fa-arrow-left",
+            "description": "Parameters for saving and naming workflow outputs.",
+            "properties": {
+                "out_dir": {
+                    "type": "string",
+                    "default": "results",
+                    "format": "directory-path",
+                    "title": "Output Directory",
+                    "description": "Directory for output of all workflow results."
+                }
+            }
+        },
+        "advanced_options": {
+            "title": "Advanced Options",
+            "type": "object",
+            "fa_icon": "far fa-question-circle",
+            "description": "Advanced options for configuring processes inside the workflow.",
+            "properties": {}
+        },
+        "misc": {
+            "title": "Miscellaneous Options",
+            "type": "object",
+            "description": "General workflow options.",
+            "properties": {
+                "help": {
+                    "type": "boolean",
+                    "description": "Display help text.",
+                    "default": false,
+                    "hidden": true
+                }
+            }
         }
-      },
-      "required": ["input"]
-    }
-  },
-  "allOf": [
-    {
-      "$ref": "#/definitions/input_output_options"
-    }
-  ]
+    },
+    "allOf": [
+        {
+            "$ref": "#/definitions/input"
+        },
+        {
+            "$ref": "#/definitions/samples"
+        },
+        {
+            "$ref": "#/definitions/output"
+        },
+        {
+            "$ref": "#/definitions/advanced_options"
+        },
+        {
+            "$ref": "#/definitions/misc"
+        }
+    ]
 }
