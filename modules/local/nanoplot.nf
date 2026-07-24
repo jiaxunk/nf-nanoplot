@@ -31,7 +31,7 @@ process NANOPLOT {
         --threads ${task.cpus} \\
         ${args} \\
         --prefix ${meta.id}_ \\
-        --plots hex dot
+        --plots kde dot
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

@@ -17,24 +17,35 @@
                     "type": "string",
                     "format": "path",
                     "title": "FASTQ input",
-                    "description": "FASTQ file or directory containing FASTQ files to use in the analysis.",
-                    "help_text": "Path to a single FASTQ file or a directory containing FASTQ files."
+                    "description": "FASTQ file or directory containing FASTQ files.",
+                    "help_text": "This accepts one of three cases: (i) the path to a single FASTQ file; (ii) the path to a folder containing FASTQ files; (iii) the path to a folder containing sub-folders (samples/barcodes) which in turn contain FASTQ files. In the first and second case, a sample name can be supplied with `--sample`. In the third case, sample names are derived from the sub-folder names."
                 },
                 "bam": {
                     "type": "string",
                     "format": "path",
                     "title": "BAM input",
-                    "description": "BAM file or directory containing BAM files to use in the analysis.",
-                    "help_text": "Path to a single BAM file or a directory containing BAM files."
+                    "description": "BAM or unaligned BAM (uBAM) file or directory containing BAM files.",
+                    "help_text": "This accepts one of three cases: (i) the path to a single BAM file; (ii) the path to a folder containing BAM files; (iii) the path to a folder containing sub-folders (samples/barcodes) which in turn contain BAM files. In the first and second case, a sample name can be supplied with `--sample`. In the third case, sample names are derived from the sub-folder names."
                 },
                 "summary": {
                     "type": "string",
-                    "format": "file-path",
+                    "format": "path",
                     "title": "Sequencing Summary input",
-                    "description": "Oxford Nanopore sequencing_summary.txt file to analyze.",
-                    "help_text": "Path to a sequencing_summary.txt file produced by MinKNOW or basecallers."
+                    "description": "Oxford Nanopore sequencing_summary.txt file or directory containing summary file.",
+                    "help_text": "This accepts one of three cases: (i) the path to a single sequencing_summary.txt file; (ii) the path to a folder containing a sequencing_summary.txt file; (iii) the path to a folder containing sub-folders which in turn contain sequencing_summary.txt files. In the first and second case, a sample name can be supplied with `--sample`. In the third case, sample names are derived from the sub-folder names."
                 }
-            }
+            },
+            "oneOf": [
+                {
+                    "required": ["fastq"]
+                },
+                {
+                    "required": ["bam"]
+                },
+                {
+                    "required": ["summary"]
+                }
+            ]
         },
         "samples": {
             "title": "Sample Options",
@@ -46,13 +57,13 @@
                     "type": "string",
                     "format": "file-path",
                     "title": "Sample sheet CSV",
-                    "description": "A CSV file used to map sample names to FASTQ, BAM, or summary paths.",
-                    "help_text": "CSV file containing columns: sample_id, fastq, bam, summary."
+                    "description": "Optional CSV file used to map sample names to input data files.",
+                    "help_text": "Optional CSV file with columns: sample_id (or sample/alias/barcode), fastq, bam, and/or summary. At least one input path per row is required. When provided, sample sheet entries override automatic sample naming."
                 },
                 "sample": {
                     "type": "string",
                     "title": "Sample Alias",
-                    "description": "A single sample name for singleplexed data."
+                    "description": "A single sample name override for singleplexed data."
                 }
             }
         },
