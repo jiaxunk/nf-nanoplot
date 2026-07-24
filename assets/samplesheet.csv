@@ -1,0 +1,5 @@
+sample_id,fastq,bam,summary
+barcode01,test_data/isolates_fastq/barcode01/reads.fastq.gz,,
+barcode02,test_data/isolates_fastq/barcode02/reads.fastq.gz,,
+demo_bam,,test_data/demo.bam,
+ont_summary,,,test_data/sequencing_summary.txt

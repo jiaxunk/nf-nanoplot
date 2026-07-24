@@ -1,0 +1,13 @@
+# Nextflow work and execution files
+.nextflow/
+.nextflow.log*
+work/
+results/
+
+# Container cache
+.singularity/
+.conda/
+
+# Testing scratch & temporary outputs
+*.pyc
+.DS_Store

@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/epi2me-labs/wf-template/master/nextflow_schema.json",
+  "title": "nf-nanoplot pipeline parameters",
+  "description": "Nextflow workflow for NanoPlot long-read quality control and MultiQC reporting",
+  "type": "object",
+  "definitions": {
+    "input_output_options": {
+      "title": "Input/output options",
+      "type": "object",
+      "description": "Parameters for specifying inputs and destination outputs",
+      "default": "",
+      "properties": {
+        "input": {
+          "type": "string",
+          "format": "file-path",
+          "description": "Path to input samplesheet CSV or raw sequencing input file",
+          "mimetype": "text/csv",
+          "help_text": "Must be a path to a CSV file containing columns: sample_id, fastq, bam, summary."
+        },
+        "outdir": {
+          "type": "string",
+          "format": "directory-path",
+          "description": "The output directory where results will be saved.",
+          "default": "results"
+        }
+      },
+      "required": ["input"]
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "#/definitions/input_output_options"
+    }
+  ]
+}
