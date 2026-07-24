@@ -7,9 +7,9 @@
 
 ## 2. Version Control & Release
 - [x] Local Git repository initialized with `main` branch.
-- [x] Initial release commit (`613f93e`) created containing all DSL2 modules, pipeline entrypoint, config files, schema, and test dataset mappings.
-- [x] Remote origin configured: `https://github.com/jiaxunk/nf-nanoplot.git`.
+- [x] Release commit (`48f4ed9`) created containing all DSL2 modules, pipeline entrypoint, config files, schema, and lightweight test datasets.
+- [x] Successfully pushed to remote GitHub repository: `https://github.com/jiaxunk/nf-nanoplot.git`.
 
 ## 3. Status & Sign-off
-* **Status**: READY FOR GITHUB PUSH & EPI2ME IMPORT
+* **Status**: PUBLISHED TO GITHUB & READY FOR EPI2ME IMPORT
 * **Date**: 2026-07-24
