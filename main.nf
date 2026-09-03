@@ -10,8 +10,9 @@
 nextflow.enable.dsl = 2
 
 // Include local modules
-include { NANOPLOT } from './modules/local/nanoplot'
-include { MULTIQC  } from './modules/local/multiqc'
+include { NANOPLOT     } from './modules/local/nanoplot'
+include { MULTIQC      } from './modules/local/multiqc'
+include { ZIP_NANOPLOT } from './modules/local/zip_nanoplot'
 
 // Include ingress module
 include { ingress_inputs } from './lib/ingress'
@@ -27,6 +28,15 @@ workflow NF_NANOPLOT {
     // Collect stats outputs across all samples and pass to MultiQC
     ch_stats = NANOPLOT.out.stats.map { meta, stats -> stats }.collect()
     MULTIQC ( ch_stats )
+
+    // Optionally package NanoPlot outputs into a single zip archive
+    if (params.zip_nanoplot as boolean && params.zip_nanoplot.toString() != 'false') {
+        ch_nanoplot_files = NANOPLOT.out.all_files
+            .map { meta, files -> files }
+            .flatten()
+            .collect()
+        ZIP_NANOPLOT ( ch_nanoplot_files )
+    }
 }
 
 workflow {

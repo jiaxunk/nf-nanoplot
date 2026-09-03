@@ -5,10 +5,36 @@
  */
 
 /**
+ * Helper functions to determine file types.
+ */
+def is_fastq(file_obj) {
+    def name = file_obj.name.toLowerCase()
+    return name.endsWith('.fastq.gz') || name.endsWith('.fastq') || 
+           name.endsWith('.fq.gz') || name.endsWith('.fq')
+}
+
+def is_bam(file_obj) {
+    def name = file_obj.name.toLowerCase()
+    return name.endsWith('.bam') || name.endsWith('.ubam')
+}
+
+def is_summary(file_obj) {
+    def name = file_obj.name.toLowerCase()
+    return name.contains('sequencing_summary') || name.endsWith('summary.txt')
+}
+
+def detect_file_type(file_obj) {
+    if (is_fastq(file_obj)) return 'fastq'
+    if (is_bam(file_obj)) return 'bam'
+    if (is_summary(file_obj)) return 'summary'
+    return null
+}
+
+/**
  * Parse a sample sheet CSV and return a channel of input tuples.
  * Expected columns: sample_id (or sample, alias, barcode), fastq, bam, summary
  * Paths can be files or directories.
- * Returns: channel of [meta, input_file, input_type]
+ * Returns: channel of [meta, input_files, input_type]
  */
 def sample_sheet_ingress(sample_sheet_path) {
     return Channel.fromPath(sample_sheet_path, checkIfExists: true)
@@ -21,41 +47,48 @@ def sample_sheet_ingress(sample_sheet_path) {
             
             def meta = [id: sample_id.trim()]
             
-            // Helper to resolve path to actual file
-            def resolve_path = { path_str ->
+            // Helper to resolve path to actual files list
+            def resolve_path = { path_str, expected_type ->
                 def p = file(path_str.trim(), checkIfExists: true)
                 if (p.isFile()) {
-                    return p
+                    if (p.size() == 0) {
+                        error "Input file ${p} for sample ${sample_id} is empty (0 bytes)"
+                    }
+                    return [p]
                 } else if (p.isDirectory()) {
-                    // Find first matching file in directory
                     def files = p.listFiles().findAll { 
                         it.isFile() && !it.name.startsWith('.') 
                     }
                     if (!files) {
                         error "Directory ${p} for sample ${sample_id} contains no files"
                     }
-                    // Prefer FASTQ, then BAM, then summary, else first file
-                    return files.find { 
-                        it.name.endsWith('.fastq.gz') || 
-                        it.name.endsWith('.fastq') || 
-                        it.name.endsWith('.fq.gz') || 
-                        it.name.endsWith('.fq') 
-                    } ?: files.find { 
-                        it.name.endsWith('.bam') 
-                    } ?: files.find { 
-                        it.name.contains('sequencing_summary') 
-                    } ?: files[0]
+                    def matched_files = []
+                    if (expected_type == 'fastq') {
+                        matched_files = files.findAll { is_fastq(it) }
+                    } else if (expected_type == 'bam') {
+                        matched_files = files.findAll { is_bam(it) }
+                    } else if (expected_type == 'summary') {
+                        matched_files = files.findAll { is_summary(it) }
+                    }
+                    if (!matched_files) {
+                        error "Directory ${p} for sample ${sample_id} contains no matching ${expected_type} files"
+                    }
+                    def empty_files = matched_files.findAll { it.size() == 0 }
+                    if (empty_files) {
+                        error "Found empty file(s) (0 bytes) in ${p} for sample ${sample_id}: ${empty_files.collect { it.name }.join(', ')}"
+                    }
+                    return matched_files.sort { it.name }
                 }
             }
             
             if (row.fastq && row.fastq.trim()) {
-                def resolved = resolve_path(row.fastq)
+                def resolved = resolve_path(row.fastq, 'fastq')
                 return [meta, resolved, 'fastq']
             } else if (row.bam && row.bam.trim()) {
-                def resolved = resolve_path(row.bam)
+                def resolved = resolve_path(row.bam, 'bam')
                 return [meta, resolved, 'bam']
             } else if (row.summary && row.summary.trim()) {
-                def resolved = resolve_path(row.summary)
+                def resolved = resolve_path(row.summary, 'summary')
                 return [meta, resolved, 'summary']
             } else {
                 error "Row for ${sample_id} has no valid fastq, bam, or summary path"
@@ -64,38 +97,31 @@ def sample_sheet_ingress(sample_sheet_path) {
 }
 
 /**
- * Determine the input type based on file extension.
- */
-def get_input_type(file_obj) {
-    if (file_obj.name.endsWith('.bam')) {
-        return 'bam'
-    } else if (file_obj.name.contains('sequencing_summary')) {
-        return 'summary'
-    } else {
-        return 'fastq'
-    }
-}
-
-/**
  * Parse a single file input.
- * Returns: [[meta, file, type]]
+ * Returns: [[meta, [file], type]]
  */
 def parse_single_file(file_obj, sample_override) {
+    if (file_obj.size() == 0) {
+        error "Input file ${file_obj} is empty (0 bytes)"
+    }
+    def input_type = detect_file_type(file_obj)
+    if (!input_type) {
+        error "Unsupported file format for ${file_obj}. Supported formats: fastq, bam, summary."
+    }
+    
     def base_name = file_obj.baseName
     // Remove common extensions
-    base_name = base_name.replaceAll(/(\.fastq|\.fq|\.bam|\.summary)?(.gz)?$/, '')
+    base_name = base_name.replaceAll(/(\.fastq|\.fq|\.bam|\.ubam|\.summary)?$/, '')
     
     def sample_name = sample_override ?: base_name
-    def input_type = get_input_type(file_obj)
-    
-    return [[id: sample_name], file_obj, input_type]
+    return [[id: sample_name], [file_obj], input_type]
 }
 
 /**
  * Parse a folder containing files directly.
- * Returns: [[meta, file, type]]
+ * Returns: [[meta, [files], type]]
  */
-def parse_single_folder(folder_obj, sample_override) {
+def parse_single_folder(folder_obj, sample_override, forced_type = null) {
     def files = folder_obj.listFiles().findAll { 
         it.isFile() && !it.name.startsWith('.') 
     }
@@ -104,30 +130,57 @@ def parse_single_folder(folder_obj, sample_override) {
         error "Directory ${folder_obj} contains no files"
     }
     
-    // Find the most relevant file (FASTQ > BAM > summary)
-    def target = files.find { 
-        it.name.endsWith('.fastq.gz') || 
-        it.name.endsWith('.fastq') || 
-        it.name.endsWith('.fq.gz') || 
-        it.name.endsWith('.fq') 
-    } ?: files.find { 
-        it.name.endsWith('.bam') 
-    } ?: files.find { 
-        it.name.contains('sequencing_summary') 
-    } ?: files[0]
+    def target_files = []
+    def input_type = ""
+
+    if (forced_type == 'fastq') {
+        target_files = files.findAll { is_fastq(it) }
+        input_type = 'fastq'
+    } else if (forced_type == 'bam') {
+        target_files = files.findAll { is_bam(it) }
+        input_type = 'bam'
+    } else if (forced_type == 'summary') {
+        target_files = files.findAll { is_summary(it) }
+        input_type = 'summary'
+    } else {
+        def fastq_files = files.findAll { is_fastq(it) }
+        def bam_files = files.findAll { is_bam(it) }
+        def summary_files = files.findAll { is_summary(it) }
+
+        if (fastq_files) {
+            target_files = fastq_files
+            input_type = 'fastq'
+        } else if (bam_files) {
+            target_files = bam_files
+            input_type = 'bam'
+        } else if (summary_files) {
+            target_files = summary_files
+            input_type = 'summary'
+        }
+    }
+
+    if (!target_files) {
+        error "Directory ${folder_obj} does not contain supported sequencing files (.fastq, .fq, .bam, or sequencing_summary.txt)"
+    }
+
+    def empty_files = target_files.findAll { it.size() == 0 }
+    if (empty_files) {
+        error "Found empty file(s) (0 bytes) in ${folder_obj}: ${empty_files.collect { it.name }.join(', ')}"
+    }
     
     def sample_name = sample_override ?: folder_obj.name
-    def input_type = get_input_type(target)
-    
-    return [[id: sample_name], target, input_type]
+    return [[id: sample_name], target_files.sort { it.name }, input_type]
 }
 
 /**
  * Parse a folder containing subfolders (multiplexed data).
  * Each subfolder is treated as a separate sample.
- * Returns: list of [meta, file, type]
+ * Returns: list of [meta, [files], type]
  */
-def parse_multiplexed_folder(folder_obj) {
+def parse_multiplexed_folder(folder_obj, forced_type = null, analyse_unclassified = false, analyse_fail = false) {
+    def is_unclass_enabled = (analyse_unclassified as boolean) && analyse_unclassified.toString() != 'false'
+    def is_fail_enabled = (analyse_fail as boolean) && analyse_fail.toString() != 'false'
+
     def subdirs = folder_obj.listFiles().findAll { 
         it.isDirectory() && !it.name.startsWith('.') 
     }
@@ -137,27 +190,64 @@ def parse_multiplexed_folder(folder_obj) {
     }
     
     def items = []
-    subdirs.each { subdir ->
+    subdirs.sort { it.name }.each { subdir ->
         def sample_name = subdir.name
+        def sample_lower = sample_name.toLowerCase()
+
+        if (sample_lower == 'unclassified' && !is_unclass_enabled) {
+            log.info "Skipping unclassified reads folder: ${sample_name} (enable with --analyse_unclassified)"
+            return
+        }
+
+        if ((sample_lower.endsWith('_fail') || sample_lower == 'fail') && !is_fail_enabled) {
+            log.info "Skipping failed reads folder: ${sample_name} (enable with --analyse_fail)"
+            return
+        }
+
         def files = subdir.listFiles().findAll { 
             it.isFile() && !it.name.startsWith('.') 
         }
         
         if (files) {
-            // Find the most relevant file (FASTQ > BAM > summary)
-            def target = files.find { 
-                it.name.endsWith('.fastq.gz') || 
-                it.name.endsWith('.fastq') || 
-                it.name.endsWith('.fq.gz') || 
-                it.name.endsWith('.fq') 
-            } ?: files.find { 
-                it.name.endsWith('.bam') 
-            } ?: files.find { 
-                it.name.contains('sequencing_summary') 
-            } ?: files[0]
-            
-            def input_type = get_input_type(target)
-            items.add([[id: sample_name], target, input_type])
+            def target_files = []
+            def input_type = ""
+
+            if (forced_type == 'fastq') {
+                target_files = files.findAll { is_fastq(it) }
+                input_type = 'fastq'
+            } else if (forced_type == 'bam') {
+                target_files = files.findAll { is_bam(it) }
+                input_type = 'bam'
+            } else if (forced_type == 'summary') {
+                target_files = files.findAll { is_summary(it) }
+                input_type = 'summary'
+            } else {
+                def fastq_files = files.findAll { is_fastq(it) }
+                def bam_files = files.findAll { is_bam(it) }
+                def summary_files = files.findAll { is_summary(it) }
+
+                if (fastq_files) {
+                    target_files = fastq_files
+                    input_type = 'fastq'
+                } else if (bam_files) {
+                    target_files = bam_files
+                    input_type = 'bam'
+                } else if (summary_files) {
+                    target_files = summary_files
+                    input_type = 'summary'
+                }
+            }
+
+            if (!target_files) {
+                error "Subdirectory ${subdir} does not contain supported sequencing files (.fastq, .fq, .bam, or sequencing_summary.txt)"
+            }
+
+            def empty_files = target_files.findAll { it.size() == 0 }
+            if (empty_files) {
+                error "Found empty file(s) (0 bytes) in ${subdir}: ${empty_files.collect { it.name }.join(', ')}"
+            }
+
+            items.add([[id: sample_name], target_files.sort { it.name }, input_type])
         }
     }
     
@@ -182,8 +272,9 @@ def parse_multiplexed_folder(folder_obj) {
  *  - summary: path to sequencing_summary.txt input
  *  - sample_sheet: optional CSV with sample mappings
  *  - sample: optional sample name for single sample inputs
+ *  - input: generic input path (auto-detect format)
  *
- * Returns: channel of [meta, input_file, input_type]
+ * Returns: channel of [meta, input_files, input_type]
  */
 def ingress_inputs(Map params) {
     // If sample sheet is provided, use it
@@ -193,14 +284,20 @@ def ingress_inputs(Map params) {
     
     // Determine which input to process
     def input_path
+    def forced_type = null
     if (params.fastq) {
         input_path = params.fastq
+        forced_type = 'fastq'
     } else if (params.bam) {
         input_path = params.bam
+        forced_type = 'bam'
     } else if (params.summary) {
         input_path = params.summary
+        forced_type = 'summary'
+    } else if (params.input) {
+        input_path = params.input
     } else {
-        error "No valid input specified! Provide at least one of: --fastq, --bam, or --summary"
+        error "No valid input specified! Provide at least one of: --fastq, --bam, --summary, or --input"
     }
     
     def input_obj = file(input_path, checkIfExists: true)
@@ -225,11 +322,11 @@ def ingress_inputs(Map params) {
             if (sample_override) {
                 log.warn "Ignoring --sample parameter for multiplexed input"
             }
-            def items = parse_multiplexed_folder(input_obj)
+            def items = parse_multiplexed_folder(input_obj, forced_type, params.analyse_unclassified, params.analyse_fail)
             return Channel.fromList(items)
         } else if (files) {
             // Folder containing files directly (single sample)
-            def item = parse_single_folder(input_obj, sample_override)
+            def item = parse_single_folder(input_obj, sample_override, forced_type)
             return Channel.fromList([item])
         } else {
             error "Directory ${input_obj} contains no files or subdirectories"

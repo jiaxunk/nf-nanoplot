@@ -8,6 +8,27 @@ results/
 .singularity/
 .conda/
 
-# Testing scratch & temporary outputs
+# Internal AI / Agentic context, skills, and specs
+AGENTS.md
+CLAUDE.md
+CONTEXT.md
+CONTEXT-MAP.md
+docs/agents/
+docs/adr/
+scratch/
+.scratch/
+.epi2me_error.txt
+
+# Python and system temporary files
 *.pyc
+*.swp
+*.swo
+__pycache__/
+.pytest_cache/
+.venv/
+venv/
+env/
 .DS_Store
+Thumbs.db
+.idea/
+.vscode/
