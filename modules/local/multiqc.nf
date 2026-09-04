@@ -14,6 +14,14 @@ process MULTIQC {
 
     script:
     """
+    cat << 'CONFIG_EOF' > multiqc_config.yaml
+    report_section_order:
+      nanostat:
+        order: 1000
+      nanoplot_reads_by_quality:
+        order: 900
+    CONFIG_EOF
+
     python3 - << 'PY_EOF'
     import os
     import glob
@@ -21,8 +29,6 @@ process MULTIQC {
     import yaml
 
     quality_data = {}
-    yield_data = {}
-    length_data = {}
 
     stat_files = sorted(glob.glob("*NanoStats*.txt"))
 
@@ -35,7 +41,7 @@ process MULTIQC {
         if not sname:
             sname = os.path.splitext(os.path.basename(fp))[0]
 
-        stats = {}
+        num_reads = 0
         q_counts = {}
 
         try:
@@ -47,22 +53,7 @@ process MULTIQC {
 
                     m_reads = re.match(r'^Number of reads:\\s*([\\d,\\.]+)', line_str)
                     if m_reads:
-                        stats['num_reads'] = int(float(m_reads.group(1).replace(',', '')))
-                        continue
-
-                    m_bases = re.match(r'^Total bases:\\s*([\\d,\\.]+)', line_str)
-                    if m_bases:
-                        stats['total_bases'] = float(m_bases.group(1).replace(',', ''))
-                        continue
-
-                    m_mean_len = re.match(r'^Mean read length:\\s*([\\d,\\.]+)', line_str)
-                    if m_mean_len:
-                        stats['mean_length'] = float(m_mean_len.group(1).replace(',', ''))
-                        continue
-
-                    m_n50 = re.match(r'^Read length N50:\\s*([\\d,\\.]+)', line_str)
-                    if m_n50:
-                        stats['n50'] = float(m_n50.group(1).replace(',', ''))
+                        num_reads = int(float(m_reads.group(1).replace(',', '')))
                         continue
 
                     m_q = re.search(r'^>Q(\\d+):\\s*([\\d,]+)', line_str)
@@ -75,7 +66,6 @@ process MULTIQC {
             print(f"Warning: Could not parse {fp}: {e}")
             continue
 
-        total = stats.get('num_reads', 0)
         q10 = q_counts.get(10, 0)
         q15 = q_counts.get(15, 0)
         q20 = q_counts.get(20, 0)
@@ -83,26 +73,13 @@ process MULTIQC {
         q30 = q_counts.get(30, 0)
 
         quality_data[sname] = {
-            '<Q10': max(0, total - q10),
+            '<Q10': max(0, num_reads - q10),
             'Q10-15': max(0, q10 - q15),
             'Q15-20': max(0, q15 - q20),
             'Q20-25': max(0, q20 - q25),
             'Q25-30': max(0, q25 - q30),
             '>Q30': max(0, q30)
         }
-
-        if 'total_bases' in stats:
-            yield_data[sname] = {
-                'Yield (Mb)': round(stats['total_bases'] / 1e6, 2)
-            }
-
-        l_dict = {}
-        if 'n50' in stats:
-            l_dict['Read length N50 (bp)'] = stats['n50']
-        if 'mean_length' in stats:
-            l_dict['Mean read length (bp)'] = stats['mean_length']
-        if l_dict:
-            length_data[sname] = l_dict
 
     if quality_data:
         quality_yaml = {
@@ -127,41 +104,9 @@ process MULTIQC {
         }
         with open('nanoplot_quality_mqc.yaml', 'w') as f:
             yaml.dump(quality_yaml, f, sort_keys=False)
-
-    if yield_data:
-        yield_yaml = {
-            'id': 'nanoplot_throughput',
-            'section_name': 'Throughput & Yield',
-            'description': 'Total sequencing yield (in megabases, Mb) per sample.',
-            'plot_type': 'bargraph',
-            'pconfig': {
-                'id': 'nanoplot_throughput_plot',
-                'title': 'Throughput & Yield',
-                'ylab': 'Yield (Mb)'
-            },
-            'data': yield_data
-        }
-        with open('nanoplot_yield_mqc.yaml', 'w') as f:
-            yaml.dump(yield_yaml, f, sort_keys=False)
-
-    if length_data:
-        length_yaml = {
-            'id': 'nanoplot_read_length',
-            'section_name': 'Read Lengths & N50',
-            'description': 'Read length N50 and mean read length (in base pairs, bp) per sample.',
-            'plot_type': 'bargraph',
-            'pconfig': {
-                'id': 'nanoplot_read_length_plot',
-                'title': 'Read Lengths & N50',
-                'ylab': 'Length (bp)'
-            },
-            'data': length_data
-        }
-        with open('nanoplot_length_mqc.yaml', 'w') as f:
-            yaml.dump(length_yaml, f, sort_keys=False)
     PY_EOF
 
-    multiqc .
+    multiqc -c multiqc_config.yaml .
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
