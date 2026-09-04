@@ -1,34 +1,26 @@
-# Nextflow work and execution files
+# Nextflow runtime & intermediate artifacts
 .nextflow/
 .nextflow.log*
 work/
 results/
+output/
 
 # Container cache
 .singularity/
 .conda/
 
-# Internal AI / Agentic context, skills, and specs
-AGENTS.md
-CLAUDE.md
-CONTEXT.md
-CONTEXT-MAP.md
-docs/agents/
-docs/adr/
-scratch/
-.scratch/
-.epi2me_error.txt
-
-# Python and system temporary files
+# Python & environment
 *.pyc
-*.swp
-*.swo
 __pycache__/
 .pytest_cache/
 .venv/
 venv/
 env/
+
+# OS & Editor temporary files
 .DS_Store
 Thumbs.db
+*.swp
+*.swo
 .idea/
 .vscode/
