@@ -20,6 +20,13 @@ process MULTIQC {
         order: 1000
       nanoplot_reads_by_quality:
         order: 900
+    fn_clean_exts:
+      - '_NanoStats.txt'
+      - '.NanoStats.txt'
+      - '_NanoStats'
+      - 'NanoStats.txt'
+      - '.txt'
+    fn_clean_trim: []
     CONFIG_EOF
 
     python3 - << 'PY_EOF'
